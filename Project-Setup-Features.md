@@ -39,11 +39,11 @@ hinterlegt. Sie bedürfen deiner Review (Schritt 5).
 
 ### Pflicht (Fundament — projektübergreifend, im Blueprint noch nicht als Feature angelegt)
 
-- [ ] devcontainer-foundation — DevContainer (compose-basiert, Service `app`), siehe DevContainer-Regel in `rules.md`
-- [ ] claude-state-persistence — Host-Mount für persistenten `.claude`-State
-- [ ] claude-code-runtime — Claude Code samt Laufzeit im Container
-- [ ] git-integration — Git im Container, Identität, SSH
-- [ ] repo-hygiene — `.gitignore`, `.editorconfig`, Standard-Repo-Konventionen
+- [X] devcontainer-foundation — DevContainer (compose-basiert, Service `app`), siehe DevContainer-Regel in `rules.md`. **Hand-gerollt nach Goldstandard** (siehe Nachtrag).
+- [X] claude-state-persistence — Host-Mount für persistenten `.claude`-State (per-Projekt-Pfad, siehe Nachtrag)
+- [X] claude-code-runtime — Claude Code samt Laufzeit im Container (`post-create.sh` installiert Claude Code + Marktplätze)
+- [X] git-integration — Git im Container: SSH-/gitconfig-Mounts, `safe.directory`, git-delta, globales gitignore (`post_install.py`)
+- [ ] repo-hygiene — `.gitignore`, `.editorconfig`, Standard-Repo-Konventionen (Repo-`.gitignore` fehlt noch)
 - [ ] project-instructions — `CLAUDE.md` im Zielprojekt
 
 ### Stack-Default (Java) — vorgeschlagen, noch nicht im Blueprint
@@ -58,14 +58,14 @@ hinterlegt. Sie bedürfen deiner Review (Schritt 5).
 
 ### Archetyp-Default (Java-Spring-Web mit DB) — vorgeschlagen, noch nicht im Blueprint
 
-- [ ] db-service — relationale DB als docker-compose-Service. **Entschieden: PostgreSQL 16.**
+- [X] db-service — relationale DB als docker-compose-Service. **PostgreSQL 16** (im DevContainer realisiert).
   Begründung: Alt-System nutzte SQL Server; im Review wurde PostgreSQL 16 gewählt (statt
   Blueprint-Default MariaDB 11), passend zu strengen Constraints und Decimal-Buchhaltung.
-- [ ] spring-data-jpa — JPA-Persistenz für das Beleg-Domänenmodell
-- [ ] db-migrations — versionierte Schema-Migrationen (Flyway)
-- [ ] mailpit — lokaler SMTP-Test-Server für die Prüfer-Benachrichtigungen
-- [ ] file-storage — Ablage/Verarbeitung der PDF/PNG-Belegdateien
-- [ ] pdf-to-image — PDF→PNG-Konvertierung für die Belegvorschau (Alt-System: PdfConverter)
+- [ ] spring-data-jpa — JPA-Persistenz für das Beleg-Domänenmodell (App-Code, noch offen)
+- [ ] db-migrations — versionierte Schema-Migrationen (Flyway) (App-Code, noch offen)
+- [X] mailpit — lokaler SMTP-Test-Server für die Prüfer-Benachrichtigungen (im DevContainer realisiert)
+- [ ] file-storage — Ablage/Verarbeitung der PDF/PNG-Belegdateien (App-Code, noch offen)
+- [ ] pdf-to-image — PDF→PNG-Konvertierung für die Belegvorschau (Alt-System: PdfConverter) (App-Code, noch offen)
 
 ### Opt-in, aktiviert
 
@@ -91,3 +91,34 @@ Auszug aus [`catalog/toolchains.md`](../claude-project-blueprint/catalog/toolcha
 
 `github-ralpheng` → `git@github.com:RalphEng/belegerfassung.git`
 (persönlich/produktiv auf GitHub; kein Push durch den Generator — nur konfiguriert.)
+
+## Nachtrag: DevContainer-Konfiguration ergänzt
+
+Auf Nachfrage wurde die fehlende DevContainer-Konfiguration unter `.devcontainer/` ergänzt
+(`devcontainer.json`, `docker-compose.yml`, `Dockerfile`, `post-create.sh`, `post_install.py`,
+`.zshrc`).
+Da der Blueprint für Archetyp C keine Snippets hat, wurde sie **an den Goldstandard-Projekten
+orientiert** statt aus dem Blueprint gezogen:
+
+- Basis: `peacock-mngt-tool` (Java-Web + DB + Spring-Boot, .claude-Auslagerung, Node via fnm).
+- Postgres-Service + `pg_isready`-Healthcheck: `experiment-gsd-zbau`.
+- `post-create.sh`/`post_install.py`-Muster: `peacock-mngt-tool` / `get-shit-done`.
+
+Eckdaten:
+
+- Compose-basiert, Service `app` (siehe DevContainer-Regel in `rules.md`).
+- Java 21 + Maven 3.9.9 via `ghcr.io/devcontainers/features/java` (SDKMan-basiert → `JAVA_HOME`
+  unter `/usr/local/sdkman/...`).
+- Node 22 via fnm (für React/Vite), uv + Python 3.13 (Tooling), ast-grep, git-delta, fzf, netcat.
+- Services: `db` (PostgreSQL 16, Healthcheck), `mail` (Mailpit).
+- `.claude`-Host-Mount per Projekt: `~/dev/.claude-devcontainers/belegerfassung/.claude`.
+- Browser/Playwright/WSLg bewusst **weggelassen** (im Blueprint Opt-in, für C nicht getriggert).
+- `post-create.sh` lädt Maven-/npm-Dependencies nur, wenn `backend/`- bzw. `frontend/`-Skelett
+  existiert (aktuell geguarded, da noch nicht angelegt).
+
+Offene Hinweise:
+
+- Der gemountete Host-`~/.m2` enthält ggf. einen **Queo-Nexus-Mirror** (`settings.xml`). Für dieses
+  Nicht-Queo-Repo (`github-ralpheng`) müssen Maven-Builds ggf. auf Maven Central umgestellt werden
+  (gilt auch für eine später generierte `maven-wrapper.properties`).
+- DevContainer im echten Bau noch **nicht verifiziert**.

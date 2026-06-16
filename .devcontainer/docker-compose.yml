@@ -1,0 +1,53 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        TZ: ${TZ:-Europe/Berlin}
+    init: true
+    volumes:
+      - ..:/workspaces/belegerfassung:cached
+    command: sleep infinity
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/belegerfassung
+      DB_USER: belegerfassung
+      DB_PW: belegerfassung
+      MAIL_HOST: mail
+      MAIL_PORT: 1025
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: belegerfassung
+      POSTGRES_USER: belegerfassung
+      POSTGRES_PASSWORD: belegerfassung
+    ports:
+      - "5432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U belegerfassung -d belegerfassung"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    shm_size: 256mb
+
+  mail:
+    # Keine Host-Port-Bindings: vermeidet Konflikte mit anderen lokalen
+    # Devcontainern. App-Container erreicht Mailpit intern über mail:8025/1025.
+    # VS Code forwardet die Ports (siehe devcontainer.json → forwardPorts).
+    image: axllent/mailpit:v1.29.7
+    restart: unless-stopped
+    expose:
+      - "8025"
+      - "1025"
+
+volumes:
+  dbdata:
