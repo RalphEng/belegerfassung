@@ -27,6 +27,14 @@ Teil dieses Generator-Laufs.
 Die unten mit `[ ]` markierten Einträge sind daher **Vorschläge**, noch nicht durch Snippets
 hinterlegt. Sie bedürfen deiner Review (Schritt 5).
 
+## Review-Entscheidung (Schritt 5)
+
+- **Umfang dieses Laufs:** nur Blueprint-Artefakte (Repo, Spec, Dokumente, diese Feature-Auswahl).
+  **Kein Code-Skelett** in diesem Lauf — alle vorgeschlagenen C-Features bleiben `[ ]`.
+  Skelett und die zugehörigen C-Features im Blueprint werden separat als Wartungsaufgabe nachgezogen.
+- **Datenbank:** PostgreSQL 16 (statt Blueprint-Default MariaDB 11).
+- **Git-Remote:** `github-ralpheng` (siehe unten).
+
 ## Features
 
 ### Pflicht (Fundament — projektübergreifend, im Blueprint noch nicht als Feature angelegt)
@@ -50,9 +58,9 @@ hinterlegt. Sie bedürfen deiner Review (Schritt 5).
 
 ### Archetyp-Default (Java-Spring-Web mit DB) — vorgeschlagen, noch nicht im Blueprint
 
-- [ ] db-service — relationale DB als docker-compose-Service. **Vorschlag: MariaDB 11** (Blueprint-Default).
-  Begründung: Alt-System nutzte SQL Server; Blueprint-Default ist MariaDB 11. PostgreSQL 16 wäre die
-  Alternative „wenn Spec es verlangt" — Spec verlangt keine bestimmte DB. → offene Entscheidung.
+- [ ] db-service — relationale DB als docker-compose-Service. **Entschieden: PostgreSQL 16.**
+  Begründung: Alt-System nutzte SQL Server; im Review wurde PostgreSQL 16 gewählt (statt
+  Blueprint-Default MariaDB 11), passend zu strengen Constraints und Decimal-Buchhaltung.
 - [ ] spring-data-jpa — JPA-Persistenz für das Beleg-Domänenmodell
 - [ ] db-migrations — versionierte Schema-Migrationen (Flyway)
 - [ ] mailpit — lokaler SMTP-Test-Server für die Prüfer-Benachrichtigungen
@@ -75,10 +83,11 @@ Auszug aus [`catalog/toolchains.md`](../claude-project-blueprint/catalog/toolcha
 
 - Java 21 (LTS) via SDK-Man, Build mit Maven 3.9.9 + `mvnw` (nie Gradle).
 - Node.js 22 (LTS) via fnm (React-Frontend).
-- MariaDB 11 (Vorschlag) als docker-compose-Service; PostgreSQL 16 als Alternative.
+- PostgreSQL 16 als docker-compose-Service (im Review entschieden; statt Blueprint-Default MariaDB 11).
 - Mailpit latest als docker-compose-Service.
 - Claude-Plugin-Marktplätze: `anthropics/skills`, `trailofbits/skills`.
 
 ## Git-Remote
 
-<wird nach Review erfragt (Schritt 7)>
+`github-ralpheng` → `git@github.com:RalphEng/belegerfassung.git`
+(persönlich/produktiv auf GitHub; kein Push durch den Generator — nur konfiguriert.)
