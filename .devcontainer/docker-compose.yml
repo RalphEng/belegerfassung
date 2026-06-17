@@ -14,12 +14,25 @@ services:
         condition: service_healthy
       mail:
         condition: service_started
+      keycloak:
+        condition: service_started
     environment:
       DB_URL: jdbc:postgresql://db:5432/belegerfassung
       DB_USER: belegerfassung
       DB_PW: belegerfassung
       MAIL_HOST: mail
       MAIL_PORT: 1025
+      # Keycloak / OIDC. Doppelter Host wegen DevContainer:
+      # Browser -> localhost:8081 (Issuer), Backend -> keycloak:8081 (JWKS).
+      # Aufgeloest ueber KC_HOSTNAME + KC_HOSTNAME_BACKCHANNEL_DYNAMIC (siehe keycloak-Service).
+      KEYCLOAK_AUTH_SERVER_URL: http://localhost:8081
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8081
+      KEYCLOAK_REALM: belegerfassung
+      OIDC_ISSUER_URI: http://localhost:8081/realms/belegerfassung
+      OIDC_JWK_SET_URI: http://keycloak:8081/realms/belegerfassung/protocol/openid-connect/certs
+      VITE_KEYCLOAK_URL: http://localhost:8081
+      VITE_KEYCLOAK_REALM: belegerfassung
+      VITE_KEYCLOAK_CLIENT_ID: belegerfassung-frontend
 
   db:
     image: postgres:16-alpine
@@ -48,6 +61,36 @@ services:
     expose:
       - "8025"
       - "1025"
+
+  keycloak:
+    # OIDC-Provider fuer Authentifizierung/Autorisierung (Domaenen-Rollen
+    # erfasser/pruefer/admin -> Vier-Augen-Prinzip). Dev-Modus mit eingebetteter
+    # H2-DB und Realm-Import -> reproduzierbar, kein eigener DB-Service noetig.
+    # Realm/Benutzer werden bei jedem Container-Create aus belegerfassung-realm.json
+    # geseedet. Produktiv: `start` mit persistenter DB + optimiertem Build.
+    # Kein Host-Port-Binding (wie mail) -> VS Code forwardPorts (8081).
+    image: quay.io/keycloak/keycloak:26.6.3
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # HTTP-Port im Container = 8081 (8080 ist fuer Spring Boot reserviert,
+      # damit VS-Code-forwardPorts kollisionsfrei bleiben).
+      KC_HTTP_PORT: "8081"
+      # Frontend-/Issuer-URL fest auf den vom Browser erreichbaren Forward-Host.
+      KC_HOSTNAME: http://localhost:8081
+      # Backchannel-URLs (JWKS, Token) folgen dynamisch dem internen Request-Host
+      # (keycloak:8081) -> Backend im Container erreicht Keycloak, Issuer bleibt
+      # localhost:8081. Standard-Loesung fuer internen/externen Zugriff in KC 26.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Health-Endpoints auf dem Management-Port 9000 (von post-create.sh gepollt).
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/belegerfassung-realm.json:/opt/keycloak/data/import/belegerfassung-realm.json:ro
+    expose:
+      - "8081"
+      - "9000"
 
 volumes:
   dbdata:

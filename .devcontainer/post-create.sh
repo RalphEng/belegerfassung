@@ -28,6 +28,15 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 
+echo "[post-create] Warten auf Keycloak..."
+for _ in $(seq 1 60); do
+  if curl -fsS "http://${KEYCLOAK_HOST:-keycloak}:9000/health/ready" >/dev/null 2>&1; then
+    echo "[post-create] Keycloak bereit (Realm 'belegerfassung' importiert)."
+    break
+  fi
+  sleep 2
+done
+
 # Backend (Spring Boot / Maven) — geguarded: Skelett noch nicht vorhanden.
 if [ -f backend/mvnw ]; then
   echo "[post-create] Maven-Dependencies vorab laden (backend/)..."

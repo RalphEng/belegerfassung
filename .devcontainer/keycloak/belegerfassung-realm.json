@@ -1,0 +1,66 @@
+{
+  "realm": "belegerfassung",
+  "enabled": true,
+  "displayName": "Belegerfassung",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "accessTokenLifespan": 900,
+  "roles": {
+    "realm": [
+      { "name": "erfasser", "description": "Darf Belege erfassen, Positionen zuordnen und zur Pruefung einreichen." },
+      { "name": "pruefer",  "description": "Darf Belege im Vier-Augen-Prinzip pruefen und freigeben." },
+      { "name": "admin",    "description": "Administrative Rechte (Stammdaten, Benutzerzuordnung)." }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "belegerfassung-frontend",
+      "name": "Belegerfassung React SPA",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:5173", "+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "erfasser",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "erfasser@belegerfassung.local",
+      "firstName": "Erika",
+      "lastName": "Erfasser",
+      "credentials": [{ "type": "password", "value": "erfasser", "temporary": false }],
+      "realmRoles": ["erfasser"]
+    },
+    {
+      "username": "pruefer",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "pruefer@belegerfassung.local",
+      "firstName": "Paul",
+      "lastName": "Pruefer",
+      "credentials": [{ "type": "password", "value": "pruefer", "temporary": false }],
+      "realmRoles": ["pruefer"]
+    },
+    {
+      "username": "admin-fach",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin@belegerfassung.local",
+      "firstName": "Adam",
+      "lastName": "Admin",
+      "credentials": [{ "type": "password", "value": "admin", "temporary": false }],
+      "realmRoles": ["admin", "erfasser", "pruefer"]
+    }
+  ]
+}
