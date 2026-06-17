@@ -77,13 +77,18 @@ hinterlegt. Sie bedürfen deiner Review (Schritt 5).
 
 ### Opt-in, aktiviert
 
-- (keine — die definierten Opt-in-Features gehören zu Archetyp F und passen fachlich nicht)
+- [X] web-research — `browser-use` (LLM-gesteuerter Browser) als `uv`-Tool, plus Browser-Laufzeit
+  unter WSLg (Chrome + Fonts, WSLg-Volumes, `shm_size`, `DISPLAY`). Auf Nachfrage aktiviert.
+  Blueprint-Snippet vorhanden (`features/web-research/`); im DevContainer realisiert.
+- [X] playwright-e2e — Playwright für E2E-Tests des React-Frontends (Browser via
+  `npx playwright install chromium`, Modul `e2e-tests/` geguarded). Kein eigenes Blueprint-Feature;
+  am Archetyp-C-Goldstandard `pulsfeedback` orientiert. Teilt sich die Browser-Laufzeit mit
+  `web-research` (siehe Nachtrag „Browser-Support ergänzt").
 
 ### Opt-in, weiter verfügbar
 
 - [ ] authoring-environment — VSCode-Autoren-Workspace (Archetyp F; für C untypisch)
 - [ ] document-conversion — Claude-Dokumenten-Skills Word/PDF/PPTX/XLSX (Archetyp F)
-- [ ] web-research — `browser-use`-Web-Recherche (Archetyp F)
 
 ## Versionsbindungen
 
@@ -95,6 +100,10 @@ Auszug aus [`catalog/toolchains.md`](../claude-project-blueprint/catalog/toolcha
 - Mailpit latest als docker-compose-Service.
 - Keycloak 26.6.3 als docker-compose-Service (Dev-Modus mit Realm-Import; im Blueprint/`toolchains.md`
   noch nicht gepinnt — Version per Internet-Recherche am 2026-06-17 als aktueller Stable bestimmt).
+- Browser-Laufzeit (WSLg): Google Chrome stable (amd64, apt) + Fonts; `browser-use >= 0.12.9` via
+  `uv tool`; Playwright (latest, Chromium via `npx playwright install`). Siehe
+  [`catalog/toolchains.md`](../claude-project-blueprint/catalog/toolchains.md), Abschnitte
+  „Archetyp-F-Werkzeuge" / „Browser-Laufzeit unter WSLg".
 - Claude-Plugin-Marktplätze: `anthropics/skills`, `trailofbits/skills`.
 
 ## Git-Remote
@@ -174,3 +183,46 @@ Offene Hinweise:
 - DevContainer mit Keycloak im echten Bau **verifiziert** (2026-06-17, `devcontainer up`):
   Realm-Import, Health `UP`, OIDC-Discovery mit fixem Issuer `localhost:8081` + interner JWKS
   über `keycloak:8081`, Token-Ausstellung für Test-User `erfasser` inkl. Realm-Rolle.
+
+## Nachtrag: Browser-Support ergänzt
+
+Auf Nachfrage wurden **Playwright** (E2E-Tests) und **browser-use** (LLM-gesteuerte Web-Recherche)
+samt Browser-Laufzeit unter WSLg in den DevContainer aufgenommen. Quellen: Blueprint-Feature
+`features/web-research/` (browser-use + WSLg-Bausteine) und der Archetyp-C-Goldstandard
+`pulsfeedback` (Playwright in `e2e-tests/`, Chrome/Fonts, `shm_size`, WSLg-Volumes).
+
+Betroffene Dateien: `.devcontainer/Dockerfile`, `.devcontainer/docker-compose.yml`,
+`.devcontainer/devcontainer.json`, `.devcontainer/post-create.sh`. Außerdem neu: Projekt-`README.md`
+(Auscheck-Anleitung, Host-Voraussetzungen).
+
+Eckdaten:
+
+- **Dockerfile:** Google Chrome stable (amd64-only; arm64 → eigener Browser) + Render-Fonts. Das
+  Chrome-`.deb` zieht die geteilten Libs nach, die auch Playwrights Chromium braucht (auf Ubuntu
+  24.04 robuster als eine feste lib*-Liste wegen der `t64`-Umbenennung). Zusätzlich wird **`uvx`**
+  aus dem uv-Image mitkopiert (nicht nur `uv`) — `browser-use install` ruft intern `uvx` auf;
+  fehlt es, bricht der Browser-Download ab (`FileNotFoundError: 'uvx'`). Im echten Bau aufgefallen.
+- **docker-compose.yml** (Service `app`): `shm_size: '1g'` und WSLg-Volumes
+  (`/tmp/.X11-unix`, `/mnt/wslg`). Gemäß DevContainer-Regel in `rules.md` in Compose, nicht in
+  `runArgs`.
+- **devcontainer.json:** `DISPLAY=:0`, `ANONYMIZED_TELEMETRY=false`, optionaler
+  `ANTHROPIC_API_KEY`-Durchstich (`${localEnv:...}`, nicht committen); VS-Code-Extension
+  `ms-playwright.playwright`.
+- **post-create.sh:** fnm/Node im (bash-)Lauf initialisiert (sonst kein `npx`/`npm` im PATH —
+  betraf latent auch den Frontend-Schritt); `npx playwright install chromium`; `e2e-tests`-npm
+  geguarded; `browser-use` via `uv tool install` + `uvx browser-use install`.
+
+Offene Hinweise:
+
+- browser-use braucht einen LLM-Schlüssel (`ANTHROPIC_API_KEY`); über Host-Env durchgereicht.
+- Playwright und browser-use laden **getrennte Chromium-Builds** (z. B. 1228 bzw. 1223) in
+  denselben Cache `~/.cache/ms-playwright` — beide Schritte sind nötig, keine Redundanz.
+- Chromium-Sandbox im Container ggf. via `chromiumSandbox: false` / `--no-sandbox` deaktivieren
+  (Standard-Container-Praxis; in README vermerkt).
+- Blueprint-Lücke: Das Fragment `claude-code-runtime` kopiert vermutlich nur `uv`, nicht `uvx`;
+  damit würde `features/web-research` überall am browser-use-Browser-Download scheitern. Im Blueprint
+  nachzuziehen (getrennte Wartungsaufgabe).
+- DevContainer mit Browser-Support im echten Bau **verifiziert** (2026-06-17, sauberer
+  `devcontainer up`): Image-Build inkl. Chrome/Fonts/`uvx`, post-create ohne Warnung, Playwright
+  (chromium-1228) und browser-use 0.13.1 (chromium-1223) installiert, Chrome 149, `DISPLAY=:0`,
+  Keycloak weiterhin `UP`.

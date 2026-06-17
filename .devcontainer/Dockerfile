@@ -37,8 +37,10 @@ RUN ARCH=$(dpkg --print-architecture) && \
     dpkg -i /tmp/git-delta.deb && \
     rm /tmp/git-delta.deb
 
-# uv (Python package manager)
+# uv (Python package manager) + uvx (uv tool run) — beide nötig:
+# browser-use ruft intern `uvx` auf, um seinen Browser zu installieren.
 COPY --from=uv /uv /usr/local/bin/uv
+COPY --from=uv /uvx /usr/local/bin/uvx
 
 # fzf mit shell integration
 ARG FZF_VERSION=0.67.0
@@ -49,6 +51,29 @@ RUN ARCH=$(dpkg --print-architecture) && \
       *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
     esac && \
     curl -fsSL "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-${FZF_ARCH}.tar.gz" | tar -xz -C /usr/local/bin
+
+# Browser-Laufzeit (WSLg) für Playwright + browser-use.
+# Google Chrome (nur amd64; arm64 nutzt den Playwright-eigenen Browser). Das .deb
+# zieht via apt die geteilten Render-Libs nach, die auch Playwrights Chromium braucht
+# (auf Ubuntu 24.04 robuster als eine fest verdrahtete lib*-Liste wegen der t64-Umbenennung).
+RUN ARCH="$(dpkg --print-architecture)"; \
+    if [ "$ARCH" = "amd64" ]; then \
+      curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/chrome.deb \
+      && apt-get update \
+      && apt-get install -y --no-install-recommends /tmp/chrome.deb \
+      && rm /tmp/chrome.deb \
+      && apt-get clean && rm -rf /var/lib/apt/lists/*; \
+    else \
+      echo "Chrome nicht verfügbar für $ARCH — Playwright/browser-use nutzen eigenen Browser"; \
+    fi
+
+# Fonts für korrekte Browser-Darstellung (DE / Emoji / CJK).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        fonts-liberation \
+        fonts-noto-color-emoji \
+        fonts-noto-cjk \
+        fonts-freefont-ttf \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Verzeichnisse anlegen, Ownership für vscode-User
 RUN mkdir -p /commandhistory /workspace /home/vscode/.claude /home/vscode/.m2 /opt && \

@@ -46,7 +46,10 @@
         "KEYCLOAK_INTERNAL_URL": "http://keycloak:8081",
         "KEYCLOAK_REALM": "belegerfassung",
         "OIDC_ISSUER_URI": "http://localhost:8081/realms/belegerfassung",
-        "OIDC_JWK_SET_URI": "http://keycloak:8081/realms/belegerfassung/protocol/openid-connect/certs"
+        "OIDC_JWK_SET_URI": "http://keycloak:8081/realms/belegerfassung/protocol/openid-connect/certs",
+        "DISPLAY": ":0",
+        "ANONYMIZED_TELEMETRY": "false",
+        "ANTHROPIC_API_KEY": "${localEnv:ANTHROPIC_API_KEY}"
     },
 
     "initializeCommand": "mkdir -p \"$HOME/dev/.claude-devcontainers/belegerfassung/.claude\" && (test -f \"$HOME/.gitconfig\" || touch \"$HOME/.gitconfig\")",
@@ -74,6 +77,7 @@
                 "gabrielbb.vscode-lombok",
                 "dbaeumer.vscode-eslint",
                 "esbenp.prettier-vscode",
+                "ms-playwright.playwright",
                 "Anthropic.claude-code"
             ],
             "settings": {

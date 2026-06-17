@@ -6,8 +6,16 @@ services:
       args:
         TZ: ${TZ:-Europe/Berlin}
     init: true
+    # Browser-Laufzeit (Playwright + browser-use): Chrome braucht mehr /dev/shm
+    # als der Docker-Default (64 MB).
+    shm_size: '1g'
     volumes:
       - ..:/workspaces/belegerfassung:cached
+      # WSLg-Support für headed Chrome/Chromium (GUI auf dem Windows-Desktop sichtbar).
+      # Auf Hosts ohne WSL2 erzeugt Docker leere Verzeichnisse — headless bleibt
+      # unbeeinträchtigt, nur der headed Mode entfällt.
+      - /tmp/.X11-unix:/tmp/.X11-unix
+      - /mnt/wslg:/mnt/wslg
     command: sleep infinity
     depends_on:
       db:
