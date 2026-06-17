@@ -131,7 +131,8 @@ Offene Hinweise:
 - Der gemountete Host-`~/.m2` enthält ggf. einen **Queo-Nexus-Mirror** (`settings.xml`). Für dieses
   Nicht-Queo-Repo (`github-ralpheng`) müssen Maven-Builds ggf. auf Maven Central umgestellt werden
   (gilt auch für eine später generierte `maven-wrapper.properties`).
-- DevContainer im echten Bau noch **nicht verifiziert**.
+- DevContainer im echten Bau **verifiziert** (2026-06-17, `devcontainer up`): Image-Build, Features
+  und alle Services (app, db, mail) starten sauber.
 
 ## Nachtrag: Keycloak ergänzt
 
@@ -170,4 +171,6 @@ Offene Hinweise:
   in der Keycloak-README. App-Code dafür existiert noch nicht (Skelett offen).
 - Keycloak 26.6.3 ist im Blueprint/`catalog/toolchains.md` noch **nicht gepinnt**; ein wiederverwendbares
   Blueprint-Feature `keycloak-auth` anzulegen, bleibt eine **getrennte Wartungsaufgabe**.
-- DevContainer mit Keycloak im echten Bau noch **nicht verifiziert**.
+- DevContainer mit Keycloak im echten Bau **verifiziert** (2026-06-17, `devcontainer up`):
+  Realm-Import, Health `UP`, OIDC-Discovery mit fixem Issuer `localhost:8081` + interner JWKS
+  über `keycloak:8081`, Token-Ausstellung für Test-User `erfasser` inkl. Realm-Rolle.
