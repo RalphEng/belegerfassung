@@ -1,0 +1,91 @@
+# Java / Maven build output
+target/
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+dependency-reduced-pom.xml
+
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.classpath
+.project
+.settings/
+.factorypath
+.vscode/
+!.vscode/extensions.json
+
+# Editor swap / backup files
+*.swp
+*.swo
+*~
+
+# OS junk
+.DS_Store
+Thumbs.db
+._*
+# Windows → WSL: Alternate Data Streams (`:Zone.Identifier`) materialize as siblings
+*:Zone.Identifier
+
+# Node
+node_modules/
+.npm/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Python caches (post_install.py in .devcontainer/)
+__pycache__/
+*.pyc
+*.pyo
+
+# Vite / Frontend build
+frontend/dist/
+frontend/dist-ssr/
+# TypeScript incremental build cache (tsc -b)
+*.tsbuildinfo
+
+# Playwright artifacts (specific to e2e-tests/)
+e2e-tests/test-results/
+e2e-tests/playwright-report/
+e2e-tests/blob-report/
+e2e-tests/playwright/.cache/
+e2e-tests/node_modules/
+
+.playwright-mcp/
+
+# Ephemeral UAT seed output (session-specific businessIds written by the
+# report-based UAT seed scripts, e.g. e2e-tests/lib/<phase>-uat-seed.ts).
+e2e-tests/.*-uat-ids.json
+
+# Env / Secrets
+.env
+.env.local
+.env.*.local
+
+# Runtime logs
+*.log
+logs/
+# UAT script runtime logs (scripts/uat/dimension-7-dev-loop.sh writes there)
+scripts/uat/.log/
+# full-build.sh / run-server.sh runtime logs
+scripts/.log/
+
+# Local-only Claude settings (personal, not project-wide)
+.claude/settings.local.json
+.claude/worktrees/
+.claude/scheduled_tasks.lock
+
+# External reference repos for Phase-10 REUAT diagram rewrite (RB2/RB3) — not part of the build
+.reference-repos/
+
+# GSD removal backup (do not commit)
+/gsd-backup-*.tgz
+
+graphify-out/
+
+# GSD-canonical copies of graphify output (regenerable; graph.json can be ~80MB)
+.planning/graphs/

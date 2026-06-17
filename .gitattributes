@@ -1,0 +1,12 @@
+* text=auto eol=lf
+
+*.sh          text eol=lf
+*.bat         text eol=crlf
+
+# Binärdateien
+*.jar         binary
+*.war         binary
+*.png         binary
+*.jpg         binary
+*.ico         binary
+*.pdf         binary

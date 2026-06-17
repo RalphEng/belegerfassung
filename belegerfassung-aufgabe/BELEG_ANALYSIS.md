@@ -1,12 +1,6 @@
 # BELEG_ANALYSIS.md
 
-**Barbuda Beleg-Management-System - Architektur- und Feature-Dokumentation**
-
-Version: 1.0
-Erstellt: 2025-12-02
-Technologie-Stack: .NET Framework 4.8, ASP.NET MVC, AngularJS 1.4, NHibernate, Spring.NET
-
----
+**Beleg-Management-System - Architektur- und Feature-Dokumentation**
 
 ## Inhaltsverzeichnis
 
@@ -26,7 +20,7 @@ Technologie-Stack: .NET Framework 4.8, ASP.NET MVC, AngularJS 1.4, NHibernate, S
 
 ### 1.1 Einführung
 
-Das **Beleg-Management-System** (auch "Belegerfassung" oder "Invoice Acquisition") ist ein zentrales Modul der Barbuda-Anwendung zur Erfassung, Verwaltung, Prüfung und Freigabe von Eingangsrechnungen (Belegen).
+Das **Beleg-Management-System** (auch "Belegerfassung" oder "Invoice Acquisition") ist ein zentrales System der Barbuda-Suite zur Erfassung, Verwaltung, Prüfung und Freigabe von Eingangsrechnungen (Belegen).
 Es ermöglicht die digitale Verarbeitung von PDF-Rechnungen mit visueller Position-Markierung, Zuordnung zu Projektvorgängen und Kostenträgern sowie einen mehrstufigen Freigabe-Workflow.
 
 ### 1.2 Hauptfunktionen
@@ -60,10 +54,9 @@ Die Belegverwaltung interagiert mit folgenden Akteuren und externen Systemen:
 **Angrenzende Systeme:**
 
 - **Sage ERP**: Liefert Stammdaten (Kreditoren, Konten, Steuercodes) und empfängt exportierte Belege als CSV
-- **Flowers**: Externes Rechnungserfassungssystem, das Belege per API an Barbuda liefert
 - **Dateisystem**: PDF-Dateien werden im konfigurierten Verzeichnis (`invoiceDirectory`, `inboxDirectory`) abgelegt und verarbeitet
 
-Die beiden Teilsysteme (Legacy und Flowers) sind technisch voneinander getrennt.
+Sage ERP ist technisch von dieser Anwednung getrennt.
 Sie verwenden unterschiedliche Domain-Modelle und Services.
 Eine Konvertierung oder ein Mapping zwischen den Systemen findet nicht statt.
 
@@ -74,42 +67,29 @@ graph TB
         BP[Belegprüfer]
     end
 
-    subgraph "Barbuda Belegverwaltung"
-        subgraph "Legacy-System"
-            BV1[BillingApiController V1]
-            BS[BillingService]
-            INV[Invoice / InvoicePosition]
-        end
-        subgraph "Flowers-System"
-            FIC[FlowersInvoiceApiController V3]
-            FIS[FlowersInvoiceService]
-            FI[FlowersInvoice / FlowersInvoiceItem]
-        end
+    subgraph "Belegverwaltung"    
+        BV1[BillingApiController V1]
+        BS[BillingService]
+        INV[Invoice / InvoicePosition]
     end
 
 
     SAGE[(Sage ERP)]
-    FL[Flowers API]
     FS[(Dateisystem<br/>PDF-Verzeichnisse)]
 
 
     BE --> BV1
     BP --> BV1
-    FL --> FIC
 
     BV1 --> BS
     BS --> INV
-    BS --> FS
     BS -->|CSV-Export| SAGE
     SAGE -->|Stammdaten| BS
-
-    FIC --> FIS
-    FIS --> FI
 ```
 
 **Dateisystem-Operationen der Services:**
 
-**Prozessstart im Legacy-System:**
+**Prozessstart:**
 
 Der Prozess wird **vom Nutzer über die GUI initiiert**, nicht automatisch durch das System:
 
@@ -136,7 +116,7 @@ inboxDirectory/                    invoiceDirectory/
                                       └── ...
 ```
 
-**Ablauf der Verschiebung** (Quelle: `BillingService.MoveToInvoiceDirectory()`):
+**Ablauf der Verschiebung** (Quelle: `BillingService.MoveToInvoiceDirectory()`) in das Archiv-Verzeichniss.
 
 1. **Zielverzeichnis ermitteln:** `invoiceDirectory/{Jahr}/{Monat}/` basierend auf dem Rechnungsdatum (`Invoice.InvoiceDate`)
 2. **Verzeichnis erstellen:** Falls das Monats-Verzeichnis nicht existiert, wird es angelegt
@@ -159,11 +139,7 @@ inboxDirectory/                    invoiceDirectory/
 - **Compliance:** Revisionssichere Archivierung mit Dokumenten-Verlinkung in Sage
 - **Effizienz:** Automatisierung von Routineaufgaben und E-Mail-Benachrichtigungen
 
-### 1.4 Zwei parallele Systeme
-
-Das Beleg-Management besteht aus **zwei parallelen Systemen**, die unterschiedliche Erfassungsmethoden abbilden:
-
-#### 1.4.1 Legacy-System (Invoice-based)
+### 1.4 Beleg-Management Hauptkomponenten
 
 **Hauptkomponenten:**
 - `Invoice` - Hauptbeleg
@@ -185,41 +161,19 @@ PDF-Upload → PNG-Konvertierung → Erfassung → Positionsmarkierung →
 Zuordnung → Prüferfreigabe → Export → Abschluss
 ```
 
-#### 1.4.2 Flowers-System (externe API-Integration)
-
-**Hauptkomponenten:**
-Die folgenden Klassen sind vollwertige Domain-Objekte, die von `DomainEntityWithId` erben und über NHibernate in eigenen Datenbanktabellen persistiert werden (Quelle: `FlowersInvoice.cs` Zeile 10, `FlowersInvoiceItem.cs` Zeile 11):
-
-- `FlowersInvoice` - Beleg aus externer Flowers-API (Tabelle: `tblFlowersInvoice`)
-- `FlowersInvoiceItem` - Belegposition aus Flowers (Tabelle: `tblFlowersInvoiceItem`)
-
-**Kein Mapping zu Legacy-Objekten:**
-Die Flowers-Objekte werden **parallel** zu den Legacy-Objekten (`Invoice`, `InvoicePosition`) genutzt und **nicht** auf diese gemappt.
-Der `FlowersInvoiceService` (Quelle: `FlowersInvoiceService.cs`) arbeitet ausschließlich mit `FlowersInvoice` und `FlowersInvoiceItem` über eigene DAOs (`FlowersInvoiceDao`, `FlowersInvoiceItemDao`).
-Es gibt keine Code-Stellen, die eine Konvertierung zwischen den beiden Modellen vornehmen
-
-**Charakteristika:**
-- Integration mit externer Rechnungserfassungs-API "Flowers"
-- Automatisierter Import von vorerfassten Daten
-- Vereinfachtes Datenmodell (weniger Felder)
-- Link zum externen System (Link-Property)
-- Separate API-Endpunkte (FlowersInvoiceApiController)
-- Abrechnungsperioden (BillingPeriod)
-
 
 ### 1.5 Systemkontext
 
 Der Systemkontext zeigt, wie die Belegverwaltung in die Gesamtarchitektur eingebettet ist.
-Das Legacy-System und das Flowers-System sind zwei unabhängige Erfassungswege für Belege, die parallel existieren.
 
 **Datenfluss SageInvoiceExportConnector:**
-Der `SageInvoiceExportConnector` transportiert Daten **von Barbuda nach Sage** (Quelle: `SageInvoiceExportConnector.cs`, Methode `Export()` Zeile 82-86).
+Der `SageInvoiceExportConnector` transportiert Daten **von Der Belegerfassung nach Sage** (Quelle: `SageInvoiceExportConnector.cs`, Methode `Export()` Zeile 82-86).
 Er schreibt Projektrechnungs-Daten in Sage-Buchungsserver-Tabellen (`SanBsDocument`, `SanBsDocumentPosition`, `SanBsMessage`).
 
-**Zugriffsmethode auf Sage:**
-Der Zugriff auf Sage erfolgt über **direkten Datenbankzugriff** auf die Sage-Datenbank.
-Die DAOs (`SanBsDocumentDao`, `SanBsMessageDao`) verwenden NHibernate mit einer separaten `sageSessionFactory`, die auf die Sage-Datenbank zeigt.
-Zusätzlich exportiert der `BillingService` Belege als **CSV-Dateien**, die manuell in Sage importiert werden.
+**Zugriffsmethode auf Sage**
+
+- **Import**  Der Zugriff auf Sage erfolgt über **direkten Datenbankzugriff** auf die Sage-Datenbank.
+- **Export**  Zusätzlich exportiert der `BillingService` Belege als **CSV-Dateien**, die manuell in Sage importiert werden.
 
 ```mermaid
 graph TB
@@ -227,32 +181,26 @@ graph TB
     BE["👤 Belegerfasser"]
     BP["👤 Belegprüfer"]
 
-    subgraph "Barbuda Belegverwaltung"
+    subgraph "Belegverwaltung"
 
         subgraph "Frontend"
-            ANG["🌐 AngularJS Frontend<br/>billing.template.html"]
+            ANG["Frontend<br/>billing.template.html"]
         end
 
-        subgraph "Legacy-System APIs"
-            BV1["BillingApiController V1<br/>Barbuda.Web"]
-            BV3["BillingApiController V3<br/>Barbuda.WebApi"]
-        end
-
-        subgraph "Flowers-System API"
-            FIC["FlowersInvoiceApiController V3<br/>Barbuda.WebApi"]
+        subgraph "System APIs"
+            BV1["BillingApiController V1<br/>Web"]
+            BV3["BillingApiController V3<br/>WebApi"]
         end
 
         subgraph "Service Layer"
-            BS["⚙️ BillingService<br/>Legacy-Belege"]
-            FIS["⚙️ FlowersInvoiceService<br/>Flowers-Belege"]
+            BS["⚙️ BillingService"]
         end
 
         subgraph "Data Access"
             ID["📦 InvoiceDao"]
-            FID["📦 FlowersInvoiceDao"]
         end
 
-        DB[("🗄️ SQL Server<br/>barbudaSessionFactory")]
+        DB[("🗄️ SQL Server")]
 
         subgraph "Hintergrundprozesse"
             CJ["⏰ BillingEmailNotificationJob"]
@@ -271,23 +219,18 @@ graph TB
     CSVDATEI["📁 CSV-Dateien für Sage-Import"]
 
     FS["📁 Dateisystem<br/>PDF/PNG"]
-    SMTP["📧 SMTP Server"]
-    FL["🌍 Flowers API<br/>extern"]
+    SMTP["📧 SMTP Server"]    
 
     BE -->|Browser| ANG
     BP -->|Browser| ANG
     ANG --> BV1
     ANG --> BV3
-    FL -->|REST| FIC
 
     BV1 --> BS
     BV3 --> BS
-    FIC --> FIS
 
     BS --> ID
-    BS --> FS
-    BS --> CSV
-    FIS --> FID
+    BS --> CSV    
 
     ID --> DB
     FID --> DB
@@ -304,11 +247,9 @@ graph TB
 
 | Komponente | Beschreibung |
 |------------|--------------|
-| **BillingApiController** | REST-API für Legacy-Belegerfassung, CRUD-Operationen, Export |
-| **FlowersInvoiceApiController** | REST-API für Flowers-Belege, empfängt Daten von externer Flowers-API |
-| **BillingService** | Zentrale Geschäftslogik für Legacy-Belege, PDF-Verarbeitung, CSV-Export |
-| **FlowersInvoiceService** | Geschäftslogik für Flowers-Belege, keine PDF-Verarbeitung |
-| **InvoiceDao / FlowersInvoiceDao** | NHibernate-basierte Datenzugriffsschicht |
+| **BillingApiController** | REST-API für Belegerfassung, CRUD-Operationen, Export |
+| **BillingService** | Zentrale Geschäftslogik für Belege, PDF-Verarbeitung, CSV-Export |
+| **InvoiceDao**  | Datenzugriffsschicht |
 | **BillingEmailNotificationJob** | Cron-Job für E-Mail-Benachrichtigungen an Prüfer |
 | **CSV-Export** | Generiert Sage-kompatible CSV-Dateien für manuellen Import |
 
@@ -336,7 +277,7 @@ graph TB
    - Unterschiedliche UI-Modi je nach Rolle
 
 **Berechtigungsprüfung:**
-- Frontend: [securityService.js](Barbuda.Web/Scripts/app/services/security.service.js)
+- Frontend: [securityService.js](Web/Scripts/app/services/security.service.js)
 - Backend: Spring.NET Security-Integration
 
 ---
@@ -349,67 +290,46 @@ Das Beleg-Management folgt einer klassischen **Layered Architecture** mit klarer
 
 **Analyse des inneren Aufbaus:**
 
-Der Presentation Layer besteht aus zwei getrennten Controller-Gruppen:
-
-1. **Legacy-System Controller** (`BillingApiController` in V1 und V3) rufen den `BillingService` auf
-2. **Flowers-System Controller** (`FlowersInvoiceApiController` in V3) rufen den `FlowersInvoiceService` auf
-
-Der `FlowersInvoiceService` nutzt **nicht** den `BillingService` (Quelle: `FlowersInvoiceService.cs` - keine Dependency auf `IBillingService`).
-Die beiden Systeme sind vollständig entkoppelt und teilen nur den `IProjectService` für die Validierung von Projektvorgängen.
+**Controller** (`BillingApiController` in V1 und V3) rufen den `BillingService` auf
 
 ```mermaid
 graph TB
     subgraph "Presentation Layer"
-        subgraph "Legacy Controllers"
-            BC1[BillingApiController V1<br/>Barbuda.Web]
-            BC3[BillingApiController V3<br/>Barbuda.WebApi]
-        end
-        subgraph "Flowers Controllers"
-            FC[FlowersInvoiceApiController V3<br/>Barbuda.WebApi]
+        subgraph "Controllers"
+            BC1[BillingApiController V1<br/>Web]
+            BC3[BillingApiController V3<br/>WebApi]
         end
     end
 
     subgraph "Service Layer"
-        BS[BillingService]
-        FIS[FlowersInvoiceService]
+        BS[BillingService]    
         PS[ProjectService]
     end
 
     subgraph "Data Access Layer"
         ID[InvoiceDao]
-        FID[FlowersInvoiceDao]
-        FIID[FlowersInvoiceItemDao]
     end
 
     subgraph "Domain Layer"
         INV[Invoice]
         IP[InvoicePosition]
         ISP[InvoiceSubposition]
-        FI[FlowersInvoice]
-        FII[FlowersInvoiceItem]
     end
 
     BC1 --> BS
     BC3 --> BS
-    FC --> FIS
-
     BS --> ID
     BS --> PS
-    FIS --> FID
-    FIS --> FIID
-    FIS --> PS
 
     ID --> INV
     ID --> IP
     ID --> ISP
-    FID --> FI
-    FIID --> FII
 ```
 
 
-### 2.2 Domain-Modelle (Legacy-System)
+### 2.2 Domain-Modelle
 
-Das Domain-Modell des Legacy-Systems bildet eine hierarchische Struktur von Belegen ab:
+Das Domain-Modell des bildet eine hierarchische Struktur von Belegen ab:
 
 Ein **Invoice** (Beleg) ist das Wurzelelement und repräsentiert eine Eingangsrechnung mit Kopfdaten wie Rechnungsnummer, Kreditor und Gesamtbetrag.
 Jeder Beleg enthält eine oder mehrere **InvoicePositions** (Rechnungspositionen), die einzelne Buchungszeilen mit Soll-/Habenkonto und einem zugewiesenen Prüfer darstellen.
@@ -421,8 +341,6 @@ Die Beziehung **Predecessor** ermöglicht die Verkettung von Belegen bei Stornie
 Jede Unterposition kann einen Projektvorgang (`ProjectTaskId` → `IProjectTask`), einen Kostenträger (`CostUnitId`) und eine Kostenstelle (`CostCenterId`) referenzieren.
 Diese Struktur ermöglicht die Aufteilung einer Rechnungsposition auf mehrere Projektvorgänge.
 Die Analyse von Backend und Frontend zeigt ein **implizites Design-Muster**: Jede `InvoicePosition` sollte mindestens eine `InvoiceSubposition` besitzen, allerdings wird dies nicht durch explizite Constraints erzwungen, sondern durch das Frontend-Verhalten und die Geschäftslogik sichergestellt.
-_(Dies wird jedoch **nicht** durch Constraints erzwungen -> Es sind inkonsistente Zustände möglich!)_
-(Export-Logik: Die CSV-Export-Logik in `BillingService.CreateCsvExportForSingleInvoice()` (Zeile 653-713) iteriert über `InvoiceSubpositions` - eine Position ohne Subpositionen würde keine Export-Zeile erzeugen)
 
 
 ```mermaid
@@ -457,40 +375,30 @@ classDiagram
         +ObjectId CostCenterId
     }
 
-    class FlowersInvoice {
-        +string Number
-        +float Amount
-        +string Link
-        +string BillingPeriod
-    }
-
-    class FlowersInvoiceItem {
-        +int Number
-        +float Amount
-        +int Tax
-        +TypedObjectId~IProjectTask~ ProjectTaskId
-        +ThirdPartyCostItem ThirdPartyCostItem
-    }
-
-    class ThirdPartyCostItem {
-        +float Amount
-        +string Name
-        +TypedObjectId~IProjectTask~ ProjectTaskId
-    }
-
     Invoice "1" --> "*" InvoicePosition : positions
     InvoicePosition "1" --> "*" InvoiceSubposition : subpositions
     Invoice "0..1" --> "0..1" Invoice : predecessor
-    FlowersInvoice "1" --> "*" FlowersInvoiceItem : items
     InvoiceSubposition ..> IProjectTask : ProjectTaskId
-    FlowersInvoiceItem ..> IProjectTask : ProjectTaskId
-    FlowersInvoiceItem "1" --> "0..1" ThirdPartyCostItem : thirdPartyCostItem
     ThirdPartyCostItem ..> IProjectTask : ProjectTaskId
 ```
 
+```
+Billing:     
+================                       
+Invoice (Kopf)                          
+├── InvoicePosition                      
+│   ├── InvoiceSubposition
+│   ├── InvoiceSubposition               
+│   └── ...                              
+└── InvoicePosition                      
+    └── ...
+                                        
+```
+
+
 #### 2.2.1 Invoice (Hauptbeleg)
 
-**Datei:** [Barbuda.Core/src/Domain/Billing/Invoice.cs](Barbuda.Core/src/Domain/Billing/Invoice.cs)
+**Datei:** Invoice
 
 **Hauptentität** für Eingangsrechnungen mit vollständiger Beleg-Information.
 
@@ -621,7 +529,7 @@ Nach vollständiger Korrektur existieren 3 Datensätze in der Datenbank, die üb
 
 #### 2.2.2 InvoicePosition (Rechnungsposition)
 
-**Datei:** [Barbuda.Core/src/Domain/Billing/InvoicePosition.cs](Barbuda.Core/src/Domain/Billing/InvoicePosition.cs)
+**Datei:** InvoicePosition
 
 **Rechnungsposition** mit Buchungskonten, Steuersatz und visueller Markierung auf dem PDF.
 
@@ -653,7 +561,7 @@ Nach vollständiger Korrektur existieren 3 Datensätze in der Datenbank, die üb
 
 #### 2.2.3 InvoiceSubposition (Unterposition)
 
-**Datei:** [Barbuda.Core/src/Domain/Billing/InvoiceSubposition.cs](Barbuda.Core/src/Domain/Billing/InvoiceSubposition.cs)
+**Datei:** InvoiceSubposition
 
 **Unterposition** für die Zuordnung zu Projektvorgängen und Kostenträgern. Eine Position kann in mehrere Unterpositionen aufgeteilt werden.
 
@@ -676,7 +584,7 @@ Nach vollständiger Korrektur existieren 3 Datensätze in der Datenbank, die üb
 
 #### 2.2.4 InvoiceType (Enum)
 
-**Datei:** [Barbuda.Core/src/Domain/Billing/InvoiceType.cs](Barbuda.Core/src/Domain/Billing/InvoiceType.cs)
+**Datei:** InvoiceType
 
 ```csharp
 public enum InvoiceType {
@@ -690,132 +598,12 @@ public enum InvoiceType {
 - Wird bei Stornobuchungen automatisch getauscht
 - Beeinflusst CSV-Export-Format
 
-### 2.3 Domain-Modelle (Flowers-System)
-
-#### 2.3.1 FlowersInvoice
-
-**Datei:** [Barbuda.Core/src/Domain/Billing/Flowers/FlowersInvoice.cs](Barbuda.Core/src/Domain/Billing/Flowers/FlowersInvoice.cs)
-
-**Vereinfachtes Beleg-Modell** für Rechnungen aus der externen Flowers-API.
-
-`FlowersInvoice` ist ein **Domain-Modell, das in der Datenbank persistiert wird** (Tabelle: `tblFlowersInvoice`).
-Die Klasse erbt von `DomainEntityWithId` und hat ein NHibernate-Mapping.
-Sie wird sowohl für die Persistierung als auch für die API-Kommunikation verwendet.
-Für die API-Übergabe existiert zusätzlich ein DTO (`FlowersInvoiceDto`), aus dem das Domain-Objekt erstellt werden kann (siehe Konstruktor in `FlowersInvoice.cs`, Zeile 58-78)
-
-**Properties:**
-
-| Property | Typ | Beschreibung |
-|----------|-----|--------------|
-| `Number` | `string` | Belegnummer |
-| `Amount` | `float` | Gesamtbetrag |
-| `Date` | `DateTime` | Belegdatum |
-| `CreditorName` | `string` | Lieferantenname |
-| `CreditorNumber` | `string` | Lieferantennummer |
-| `CurrencyCode` | `string` | Währung |
-| `CostUnit` | `string` | Kostenträger |
-| `BillingPeriod` | `string` | Abrechnungsperiode |
-| `Link` | `string` | Link zum Beleg in Flowers |
-
-**Unterschiede zu Invoice:**
-- Keine visuelle Positionsmarkierung
-- Keine Y-Koordinaten
-- Keine Prüfer-Workflow
-- Vereinfachtes Datenmodell
-- Externe Referenz (Link)
-
-#### 2.3.2 FlowersInvoiceItem
-
-**Datei:** [Barbuda.Core/src/Domain/Billing/Flowers/FlowersInvoiceItem.cs](Barbuda.Core/src/Domain/Billing/Flowers/FlowersInvoiceItem.cs)
-
-**Belegposition** für Flowers-Belege.
-
-**Properties:**
-
-| Property | Typ | Beschreibung |
-|----------|-----|--------------|
-| `Number` | `int` | Positionsnummer |
-| `Amount` | `float` | Betrag |
-| `Annotation` | `string` | Anmerkung |
-| `Tax` | `int` | Steuersatz (%) |
-| `Invoice` | `FlowersInvoice` | Parent-Beleg |
-| `ProjectTaskId` | `TypedObjectId<IProjectTask>` | Projektvorgang |
-| `ThirdPartyCostItem` | `ThirdPartyCostItem` | Fremdkosten-Position |
-
-#### 2.3.3 ThirdPartyCostItem
-
-**Datei:** [Barbuda.Core/src/Domain/Billing/Flowers/ThirdPartyCostItem.cs](Barbuda.Core/src/Domain/Billing/Flowers/ThirdPartyCostItem.cs)
-
-**Fremdkostenposition** - repräsentiert Kosten von Drittanbietern, die einem Projektvorgang zugeordnet werden.
-
-ThirdPartyCostItem wird im Kontext von Flowers-Belegen verwendet, um Fremdkosten (z.B. externe Dienstleistungen, Material von Subunternehmern) separat von der Hauptbelegposition zu erfassen und einem spezifischen Projektvorgang zuzuordnen.
-
-**Properties:**
-
-| Property | Typ | Beschreibung |
-|----------|-----|--------------|
-| `Amount` | `float` | Betrag der Fremdkostenposition |
-| `Name` | `string` | Bezeichnung der Fremdkostenposition |
-| `ProjectTaskId` | `TypedObjectId<IProjectTask>` | Zugeordneter Projektvorgang |
-
-**Beziehung zu FlowersInvoiceItem:**
-
-Ein `FlowersInvoiceItem` kann optional ein `ThirdPartyCostItem` referenzieren.
-Dies ermöglicht die Unterscheidung zwischen:
-- Regulären Belegpositionen (nur `FlowersInvoiceItem` mit eigenem `ProjectTaskId`)
-- Fremdkostenpositionen (zusätzlich `ThirdPartyCostItem` mit separatem `ProjectTaskId`)
-
-Die doppelte `ProjectTaskId`-Referenz (sowohl in `FlowersInvoiceItem` als auch in `ThirdPartyCostItem`) erlaubt unterschiedliche Zuordnungen: Die Hauptposition kann einem anderen Projektvorgang zugeordnet sein als die Fremdkosten.
-
-
 ### 2.5 Service-Layer
 
-```mermaid
-graph LR
-    subgraph "API-Layer"
-        BC1[BillingApiController V1<br/>Barbuda.Web]
-        BC3[BillingApiController V3<br/>Barbuda.WebApi]
-        FC[FlowersInvoiceApiController V3]
-    end
+#### 2.5.1 BillingService
 
-    subgraph "Service-Layer"
-        BS[BillingService]
-        FIS[FlowersInvoiceService]
-        PS[ProjectService]
-        RS[ResourceService]
-        DS[DocumentService]
-    end
-
-    subgraph "External Connectors"
-        PC[ProjectConnector]
-        BPC[BusinessPartnerConnector]
-        SEC[SageInvoiceExportConnector]
-    end
-
-    BC1 --> BS
-    BC3 --> BS
-    FC --> FIS
-
-    BS --> PS
-    BS --> RS
-    BS --> DS
-    BS --> PC
-    BS --> BPC
-    BS --> SEC
-
-    FIS --> PS
-```
-
-#### 2.5.1 IBillingService / BillingService
-
-**Interface:** [Barbuda.Core/src/Service/IBillingService.cs](Barbuda.Core/src/Service/IBillingService.cs)
-**Implementierung:** [Barbuda.Core/src/Service/Implementation/BillingService.cs](Barbuda.Core/src/Service/Implementation/BillingService.cs)
-
-**Zentrale Service-Klasse** für alle Legacy-Beleg-Operationen.
-Implementiert die gesamte Geschäftslogik für das Legacy-System.
-
-Der `FlowersInvoiceService` nutzt den `BillingService` **nicht**.
-Die beiden Services sind vollständig unabhängig voneinander (Quelle: `FlowersInvoiceService.cs` - keine Property oder Dependency auf `IBillingService`)
+**Zentrale Service-Klasse** für alle Beleg-Operationen.
+Implementiert die gesamte Geschäftslogik für das System.
 
 **Hauptfunktionen:**
 
@@ -839,12 +627,12 @@ void Delete(Invoice invoice)
 
 Die beiden Create-Methoden unterscheiden sich in ihrer Funktion:
 
-1. **`CreateInvoice(Invoice invoice)`** (Quelle: `BillingService.cs`, Zeile 226-231):
+1. **`CreateInvoice(Invoice invoice)`** 
    Diese Methode speichert ein bereits vollständig erstelltes Invoice-Objekt in der Datenbank.
    Das Invoice-Objekt wird im Controller aus dem API-Request (InvoiceModel) erstellt und enthält bereits alle Daten.
    Die Methode ruft lediglich `InvoiceDao.Save(invoice)` auf, um das transiente Objekt zu persistieren.
 
-2. **`CreateInvoiceFromPdf(Invoice invoice)`** (Quelle: `BillingService.cs`, Zeile 236-251):
+2. **`CreateInvoiceFromPdf(Invoice invoice)`**
    Diese Methode ist für die Ersterfassung eines Belegs aus einer PDF-Datei gedacht.
    Zusätzlich zur Persistierung führt sie folgende Schritte aus:
    - Verschiebt die PDF-Datei vom Inbox-Verzeichnis ins Archiv-Verzeichnis (`InvoiceDirectory/{Jahr}/{Monat}/`)
@@ -852,7 +640,7 @@ Die beiden Create-Methoden unterscheiden sich in ihrer Funktion:
    - Aktualisiert den `ImagePath` des Invoices auf den neuen Speicherort
    - Ruft dann `CreateInvoice(invoice)` auf
 
-**`UpdateInvoice(Invoice invoice)`** (Quelle: `BillingService.cs`, Zeile 618-625):
+**`UpdateInvoice(Invoice invoice)`**
 Das übergebene Invoice-Objekt ist ein bereits persistiertes Objekt, das aus der Datenbank geladen und im Controller modifiziert wurde.
 Die Methode ruft `InvoiceDao.Save(invoice)` auf, was bei NHibernate sowohl für neue als auch für existierende Objekte funktioniert (Merge-Semantik).
 Bei einem existierenden Objekt werden die Änderungen in die Datenbank geschrieben.
@@ -1037,22 +825,22 @@ Verwendet PdfConverter-Klasse:
 
 Für jede Subposition mit ProjectTask wird ein Dokument in Sage angelegt:
 - XML-Metadaten mit Projektnummer und Beschreibung
-- Link zur Barbuda-Belegansicht
-- Ermöglicht Navigation von Sage zu Barbuda
+- Link zur Belegansicht
+- Ermöglicht Navigation von Sage zur Belegerfassung
 **Erklärung der Dokument-Verlinkung:**
 
-Beim CSV-Export wird für jede Subposition mit Projektvorgang-Zuordnung ein Dokument-Eintrag in Barbuda erstellt (Quelle: `BillingService.cs`, Methode `CreateDocuments()`, Zeilen 160-221).
-Das "Dokument" ist kein physisches Dokument, sondern ein Metadaten-Eintrag (Link-Dokument vom Typ `DocumentType.Linked`), der die Verbindung zwischen Sage-Projektvorgang und Barbuda-Beleg herstellt
+Beim CSV-Export wird für jede Subposition mit Projektvorgang-Zuordnung ein Dokument-Eintrag in Belegerfassung erstellt (Quelle: `BillingService.cs`, Methode `CreateDocuments()`, Zeilen 160-221).
+Das "Dokument" ist kein physisches Dokument, sondern ein Metadaten-Eintrag (Link-Dokument vom Typ `DocumentType.Linked`), der die Verbindung zwischen Sage-Projektvorgang und Belegerfassung-Beleg herstellt
 
 **Zweck:**
-Die Verlinkung ermöglicht es, aus dem Sage-System heraus direkt zum entsprechenden Beleg in Barbuda zu navigieren.
-Wenn ein Benutzer in Sage einen Projektvorgang betrachtet, kann er über den hinterlegten Link den zugehörigen Eingangsbeleg in Barbuda öffnen.
+Die Verlinkung ermöglicht es, aus dem Sage-System heraus direkt zum entsprechenden Beleg in Belegerfassung zu navigieren.
+Wenn ein Benutzer in Sage einen Projektvorgang betrachtet, kann er über den hinterlegten Link den zugehörigen Eingangsbeleg in Belegerfassung öffnen.
 
 **Technische Umsetzung:**
 
 1. Für jede Subposition mit `ProjectTaskId` wird ein `DocumentDto` erstellt
 2. Das Dokument enthält:
-   - **Link**: URL zur Barbuda-Belegansicht (z.B. `localhost:1338/Billing?show=c9604c77-...`)
+   - **Link**: URL zur Belegerfassung-Belegansicht (z.B. `localhost:1338/Billing?show=c9604c77-...`)
    - **XML-Metadaten**: Projektnummer, Beschreibung mit Kreditor, Referenznummer und Betrag
    - **Referenztyp**: `IProjectTask` mit der entsprechenden ID
 3. Der `DocumentService.CreateDocumentEntry(documentDto)` speichert den Eintrag
@@ -1061,88 +849,8 @@ Wenn ein Benutzer in Sage einen Projektvorgang betrachtet, kann er über den hin
 
 Die Dokument-Verlinkung findet **ausschließlich für Subpositionen** statt, und auch nur dann, wenn eine `ProjectTaskId` zugewiesen ist (Quelle: `BillingService.cs`, Zeilen 169-219).
 
-#### 2.5.2 FlowersInvoiceService
-
-**Interface:** [Barbuda.Core/src/Service/Implementation/Billing/Flowers/IFlowersInvoiceService.cs](Barbuda.Core/src/Service/Implementation/Billing/Flowers/IFlowersInvoiceService.cs)
-**Implementierung:** [Barbuda.Core/src/Service/Implementation/Billing/Flowers/FlowersInvoiceService.cs](Barbuda.Core/src/Service/Implementation/Billing/Flowers/FlowersInvoiceService.cs)
-
-**Service für Flowers-Belege** (externe API-Integration).
-
-**Hauptfunktionen:**
-
-- CRUD-Operationen für FlowersInvoice und FlowersInvoiceItem
-
-Der `FlowersInvoiceService` empfängt Daten, die vom externen Flowers über den `FlowersInvoiceApiController` gesendet werden.
-Die Flowers-API ruft Barbuda auf und übergibt Beleg-Daten, die dann in der Barbuda-Datenbank gespeichert werden.
-
-**Kein Prüf-Workflow:**
-Für Flowers-Belege existiert **kein Prüfer-Workflow**.
-Die Klassen `FlowersInvoice` und `FlowersInvoiceItem` haben keine `IsVerified`-Property oder ähnliche Status-Felder.
-Der Workflow beschränkt sich auf:
-
-1. Empfang der Belegdaten von der externen Flowers-API
-2. Validierung (Duplikatsprüfung nach Belegnummer, Projektvorgang-Existenz)
-3. Persistierung in der Datenbank
-
-**Methoden des FlowersInvoiceService** (Quelle: `FlowersInvoiceService.cs`):
-
-| Methode | Beschreibung |
-|---------|--------------|
-| `CreateFlowersInvoice()` | Erstellt Beleg mit Positionen, prüft Duplikate |
-| `CreateFlowersInvoiceItem()` | Erstellt einzelne Position, prüft Projektvorgang-Existenz |
-| `UpdateFlowersInvoice()` | Aktualisiert Beleg |
-| `UpdateFlowersInvoiceItem()` | Aktualisiert Position |
-| `DeleteFlowersInvoice()` | Löscht Beleg inkl. aller Positionen |
-| `GetFlowersInvoicesByCostUnit()` | Sucht Belege nach Kostenträger |
-| `GetFlowersInvoiceItemsByProjectId()` | Sucht Positionen nach Projekt |
-
 ### 2.6 Data Access Layer (DAOs)
 
-#### 2.6.1 IInvoiceDao / InvoiceDao
-
-**Interface:** [Barbuda.Core/src/Persistence/IInvoiceDao.cs](Barbuda.Core/src/Persistence/IInvoiceDao.cs)
-**Implementierung:** [Barbuda.Core/src/Persistence/Implementation/InvoiceDao.cs](Barbuda.Core/src/Persistence/Implementation/InvoiceDao.cs)
-
-**DAO-Pattern** für Datenbankzugriff auf Invoice-Entitäten.
-
-```
-
-**NHibernate-Query-Beispiele:**
-
-**Belege in Prüfung** (nicht abgeschlossen, nicht gelöscht, mit Positionen):
-```csharp
-return Session.CreateCriteria<Invoice>()
-    .Add(Restrictions.Eq("IsClosed", false))
-    .Add(Restrictions.Eq("IsDeleted", false))
-    .Add(Restrictions.IsNotEmpty("InvoicePositions"))
-    .List<Invoice>();
-```
-
-**Belege für Prüfer** (mit ungeprüften Positionen):
-```csharp
-return Session.CreateCriteria<Invoice>()
-    .CreateAlias("InvoicePositions", "pos")
-    .Add(Restrictions.Eq("pos.VerifierResourceId", verifierId))
-    .Add(Restrictions.Eq("pos.IsVerified", false))
-    .Add(Restrictions.Eq("IsClosed", false))
-    .SetResultTransformer(Transformers.DistinctRootEntity)
-    .List<Invoice>();
-```
-
-**Vollständig geprüfte Belege** (alle Positionen geprüft):
-```csharp
-// Belege ohne ungeprüfte Positionen
-DetachedCriteria unverified = DetachedCriteria.For<InvoicePosition>()
-    .Add(Restrictions.Eq("IsVerified", false))
-    .SetProjection(Projections.Property("Invoice.Id"));
-
-return Session.CreateCriteria<Invoice>()
-    .Add(Subqueries.PropertyNotIn("Id", unverified))
-    .Add(Restrictions.Eq("IsClosed", false))
-    .Add(Restrictions.Eq("IsDeleted", false))
-    .Add(Restrictions.IsNotEmpty("InvoicePositions"))
-    .List<Invoice>();
-```
 
 **Tabellen:**
 
@@ -1151,8 +859,6 @@ return Session.CreateCriteria<Invoice>()
 | Invoice | tblInvoice | Id | CreatorId, CreditorId, PredecessorId |
 | InvoicePosition | tblInvoicePosition | Id | InvoiceId, VerifierResourceId |
 | InvoiceSubposition | tblInvoiceSubposition | Id | InvoicePositionId, ProjectTaskId |
-| FlowersInvoice | tblFlowersInvoice | Id | - |
-| FlowersInvoiceItem | tblFlowersInvoiceItem | Id | FlowersInvoiceId, ProjectTaskId |
 
 **Cascade-Verhalten:** Beim Löschen eines Invoice werden alle Positionen und Subpositionen mitgelöscht
 - Invoice → InvoicePosition: `all-delete-orphan`
@@ -1162,8 +868,6 @@ return Session.CreateCriteria<Invoice>()
 ### 2.7 CronJobs und Benachrichtigungen
 
 #### 2.7.1 BillingEmailNotificationJob
-
-**Datei:** [Barbuda.CronJobs/src/BillingEmailNotificationJob.cs](Barbuda.CronJobs/src/BillingEmailNotificationJob.cs)
 
 **Scheduled Job** zur automatischen E-Mail-Benachrichtigung von Belegprüfern.
 
@@ -1196,51 +900,24 @@ Rechnungen:
 •	Github 17.10.25 Dan von Lieferant einer Position im Wert von 10,00000
 •	Github 17.11.25 Dan von Lieferant einer Position im Wert von 10,00000
 •	Github 29.11.25 Ral von Lieferant einer Position im Wert von 10,00000
-Nutze die Webanwendung unter https://barbuda.ad.queo.org/queo-gmbh/barbuda.web/Billing um zur Rechnungsfreigabe zu gelangen.
+Nutze die Webanwendung unter https://<Belegerfassung-Url>/Billing um zur Rechnungsfreigabe zu gelangen.
 ```
-
-_Im Projekt `Barbuda.CronJobs` existieren weitere Jobs, aber **keiner davon ist für die Belegverwaltung relevant**_
 
 ## 3. API-Layer
 
 ### 3.1 Überblick
 
-Das Beleg-Management bietet zwei API-Versionen:
-**Zuordnung der APIs zu den Systemen:**
-
-Beide `BillingApiController` (V1 und V3) gehören zum **Legacy-System** und arbeiten mit dem `BillingService`.
-Die **Flowers-API** ist separat im `FlowersInvoiceApiController` (V3) implementiert.
-
-**API-Trennung im Code:**
-
-Die Trennung ist klar im Code erkennbar:
-
-- **V1 API** (`Barbuda.Web/Controllers/Api/V1/BillingApiController.cs`): Hauptsächlich vom AngularJS-Frontend genutzt, enthält alle CRUD-Operationen, Export, Storno und Prüfer-Workflow
-- **V3 API** (`Barbuda.WebApi/Controllers/Api/V3/BillingApiController.cs`): Erweiterte API, enthält derzeit nur `GetInvoicePdf()` und `GetProjectInvoicePositions()`. Der Kommentar im Code (Zeile 22-23) besagt: "Soll langfristig den BillingApiController von Api V1 ersetzen !"
-- **Flowers V3 API** (`Barbuda.WebApi/Controllers/Api/V3/Billing/FlowersInvoiceApiController.cs`): Separate API für Flowers-Belege
-
 **Workflow-Durchführung:**
 
-Die Freigabe-Workflows laufen ausschließlich über die **V1 API**.
-Das AngularJS-Frontend nutzt primär die V1-Endpunkte für:
+Die Freigabe-Workflows laufen ausschließlich über die API.
+Das Frontend nutzt primär die API-Endpunkte für:
 
 - Beleg-Erfassung (`POST /api/Billing/invoices`)
 - Beleg-Aktualisierung inkl. Prüfer-Freigabe (`POST /api/Billing/UpdateInvoice`)
 - CSV-Export (`POST /api/Billing/GetInvoiceCsv`)
 - Storno (`POST /api/Billing/CreateCancellation`)
 
-1. **V1 API:** Legacy-API in [Barbuda.Web/Controllers/Api/V1/](Barbuda.Web/Controllers/Api/V1/)
-2. **V3 API:** Moderne API in [Barbuda.WebApi/Controllers/Api/V3/](Barbuda.WebApi/Controllers/Api/V3/)
-
-**Hauptcontroller:**
-- `BillingApiController` (V1 + V3) - Haupt-API für Belege
-- `FlowersInvoiceApiController` (V3) - Flowers-System
-- `InvoiceApiController` (V3) - Zusätzliche Invoice-Operationen
-- `InvoiceDistributionApiController` (V3) - Verteilungslogik (Projektrechnungen)
-
 ### 3.2 BillingApiController (V1)
-
-**Datei:** [Barbuda.Web/Controllers/Api/V1/BillingApiController.cs](Barbuda.Web/Controllers/Api/V1/BillingApiController.cs)
 
 **Base URL:** `/api/Billing`
 
@@ -1467,9 +1144,7 @@ Content-Type: image/png
 [Binary PNG data]
 ```
 
-### 3.3 DTOs und Modelle (V1)
-
-**Datei:** [Barbuda.Web/Models/Api/V1/](Barbuda.Web/Models/Api/V1/)
+### 3.3 DTOs und Modelle 
 
 #### 3.3.1 InvoiceModel
 
@@ -1575,51 +1250,14 @@ public string Status {
 }
 ```
 
-### 3.4 V3 API-Unterschiede
-
-**V3 API** bietet erweiterte Funktionalität und modernere DTOs:
+### 3.4 TODO Verbesserungen für neue Versin API-Unterschiede
+ und modernere DTOs:
 
 **Hauptunterschiede:**
-- Separate Controller für Flowers-System
 - Verbesserte Error-Handling
 - Erweiterte Filteroptionen
 - RESTful Routing
 - Swagger-Dokumentation
-
-**Neue Controller in V3:**
-- `FlowersInvoiceApiController` - Flowers-spezifische Operationen
-- `InvoiceDistributionApiController` - Projektrechnungs-Verteilung
-- `InvoiceApiController` - Erweiterte Invoice-Funktionen
-
-### 3.5 API-Authentifizierung und Autorisierung
-
-**Authentifizierung:**
-- Forms Authentication (ASP.NET)
-- Session-basiert
-- Cookie: `.ASPXAUTH`
-
-**Autorisierung:**
-- Resource-basierte Prüfung: `FindCallingResource()`
-- Berechtigungen: `canUserAcquireInvoices`, `canUserVerifyInvoices`
-- Spring.NET Security-Integration
-
-**Beispiel im Controller:**
-
-```csharp
-[HttpPost]
-[Route("invoices")]
-public IHttpActionResult CreateInvoice([FromBody] InvoiceModel model) {
-    IResource callingResource = FindCallingResource();
-
-    if (callingResource != null) {
-        // Benutzer authentifiziert, Operation ausführen
-        // ...
-        return Ok(model);
-    }
-
-    return NotFound();  // Nicht authentifiziert
-}
-```
 
 ### 3.6 Error-Handling
 
@@ -1648,17 +1286,11 @@ public IHttpActionResult CreateInvoice([FromBody] InvoiceModel model) {
 - Log-Level: Error
 - Inkl. Stack-Traces
 
-### 3.7 Real-time Updates (SignalR)
+### 3.7 Real-time Updates
 
 **IMessagingService:**
 
-Das System nutzt SignalR für Echtzeit-Benachrichtigungen:
-
-```csharp
-public interface IMessagingService {
-    void BroadcastInvoiceUpdated();
-}
-```
+Das System nutzt Echtzeit-Benachrichtigungen:
 
 **Events:**
 - `InvoiceUpdated` - Wird gefeuert bei:
@@ -1669,26 +1301,12 @@ public interface IMessagingService {
 
 **Frontend-Handling:**
 
-```javascript
-notificationService.on('InvoiceUpdated', function() {
-    $scope.getInvoices();  // Liste neu laden
-});
-```
 
-## 4. Frontend (AngularJS)
+## 4. Frontend
 
 ### 4.1 Modulstruktur
 
-**Hauptverzeichnis:** [Barbuda.Web/Scripts/app/modules/billing/](Barbuda.Web/Scripts/app/modules/billing/)
 
-**Dateien:**
-- `billing.controller.js` - Listenansicht-Controller
-- `billingacquisition.controller.js` - Erfassungs/Bearbeitungs-Controller
-- `billing.directive.js` - Directives für Listenansicht
-- `billingacquisition.directive.js` - Directives für Erfassung
-- `billing.template.html` - Haupttemplate mit Liste und Detailansicht
-- `billingacquisition.template.html` - Modal-Dialog für Erfassung/Bearbeitung
-- `billing.service.js` - API-Service
 
 - Real-time Updates
 - Hybride Suche (Client + Server)
@@ -1705,7 +1323,6 @@ notificationService.on('InvoiceUpdated', function() {
 
 #### 4.5.1 billing.template.html
 
-**Datei:** [Barbuda.Web/Scripts/app/modules/billing/billing.template.html](Barbuda.Web/Scripts/app/modules/billing/billing.template.html)
 
 **Aufbau:**
 
@@ -1763,7 +1380,7 @@ notificationService.on('InvoiceUpdated', function() {
    - **Rechnungsnummer:** Nummer des Lieferanten (z.B. "RE-2025-001")
    - **Kreditor:** Name des Lieferanten
    - **Betrag:** Bruttobetrag in Euro
-   - **Erfassungsdatum:** Datum der Erfassung in Barbuda
+   - **Erfassungsdatum:** Datum der Erfassung in der Belegerfassung
 
    Durch Klick auf eine Zeile wird der Beleg in der Vorschau angezeigt.
    Die Tabelle ist sortierbar durch Klick auf die Spaltenüberschriften.
@@ -1784,9 +1401,7 @@ notificationService.on('InvoiceUpdated', function() {
    - **Stornieren:** Erstellt eine Stornobuchung für den Beleg
    - **Löschen:** Entfernt den Beleg (nur vor Export möglich)
 
-#### 4.5.2 billingacquisition.template.html
-
-**Datei:** [Barbuda.Web/Scripts/app/modules/billing/billingacquisition.template.html](Barbuda.Web/Scripts/app/modules/billing/billingacquisition.template.html)
+#### 4.5.2 billingacquisition
 
 **Aufbau:**
 
@@ -1823,7 +1438,7 @@ notificationService.on('InvoiceUpdated', function() {
 
    - **Rechnungsnummer:** Die Nummer vom Lieferanten (z.B. "RE-2025-001"), Pflichtfeld
    - **Rechnungsdatum:** Das Datum auf der Rechnung, Pflichtfeld
-   - **Erfassungsdatum:** Wann der Beleg in Barbuda erfasst wurde (Standard: heute)
+   - **Erfassungsdatum:** Wann der Beleg in der Belegerfassung erfasst wurde (Standard: heute)
    - **Kreditor:** Der Lieferant, Auswahl aus Sage-Stammdaten mit Typeahead-Suche
    - **Bruttobetrag:** Gesamtbetrag der Rechnung inkl. Mehrwertsteuer
    - **Nettobetrag:** Betrag ohne Mehrwertsteuer
@@ -1891,7 +1506,7 @@ notificationService.on('InvoiceUpdated', function() {
 
 ## 5. Workflows und Geschäftsprozesse
 
-### 5.1 Haupt-Workflow (Legacy-System)
+### 5.1 Haupt-Workflow
 
 ```mermaid
 stateDiagram-v2
@@ -2088,12 +1703,12 @@ stateDiagram-v2
    MailMessageService.SendNotificationMailForVerifier(...)
    ```
    - Enthält Liste aller offenen Belege
-   - Link zur Barbuda-Anwendung
+   - Link zur Belegerfassung-Anwendung
    - Kreditor und Positionsinformationen
 
 **Schritt 2: Prüfer-Login**
 
-1. Prüfer klickt auf Link in E-Mail oder navigiert zu Barbuda
+1. Prüfer klickt auf Link in E-Mail oder navigiert zu Belegerfassung
 2. Login mit Active Directory Credentials
 3. System prüft Berechtigung: `canUserVerifyInvoices`
 4. Standard-Ansicht: "Durch mich zu prüfende Belege"
@@ -2180,7 +1795,7 @@ Der Erfasser wählt aus welche Belege exportiert werden sollen, dh. es werden ni
    BillingService.CreateDocuments(invoice, creator)
    ```
    - Für jede Subposition mit ProjectTask
-   - XML-Metadaten mit Link zu Barbuda
+   - XML-Metadaten mit Link zur Belegerfassung
    - Dokument wird in Sage angelegt
 
 7. **Beleg abschließen**:
@@ -2199,7 +1814,7 @@ Der Erfasser wählt aus welche Belege exportiert werden sollen, dh. es werden ni
    - Steuerbeträge, Steuercodes
 
 3. Buchungen werden in Sage verbucht
-4. Dokument-Links ermöglichen Navigation zurück zu Barbuda
+4. Dokument-Links ermöglichen Navigation zurück zu Belegerfassung
 
 
 Ein detailliertes BPMN-Diagramm des Export-Workflows befindet sich in der Datei [BELEG_EXPORT_WORKFLOW.md](BELEG_EXPORT_WORKFLOW.md)
@@ -2320,204 +1935,40 @@ _irrelevant für diese Dokumentation_
 | **Projektvorgang** | ProjectTask (Arbeitspaket innerhalb Projekt) |
 | **Kreditor** | Lieferant (Supplier) |
 | **Sage** | ERP-System (Warenwirtschaft) |
-| **Flowers** | Externes Rechnungserfassungs-System |
 | **Referenznummer** | Interne Belegnummer (z.B. "2025-01 00042") |
 | **Stornobuchung** | Negativbuchung zur Korrektur |
 
-## 10 Abgleich Legacy vs Flowers
-
-Verleich der Legacy Barbuda Billing API mit dem Flowers API in Barbuda.
-
-### 10.1 Vergleich Domain-Modelle
-
-#### Klassenübersicht
-
-Die folgende Tabelle zeigt die Gegenüberstellung der Domain-Klassen aus dem Legacy Billing System und dem Flowers System:
-
-| Legacy Billing | Flowers | Konzept | Bemerkung |
-|----------------|---------|---------|-----------|
-| `Invoice` | `FlowersInvoice` | Beleg/Rechnung | Unterschiedliche Strukturierung |
-| `InvoicePosition` | `FlowersInvoiceItem` | Belegposition | Unterschiedliche Granularität |
-| `InvoiceSubposition` | - | Unterposition | Kein direktes Äquivalent in Flowers |
-| - | `ThirdPartyCostItem` | Fremdkostenposition | Nur in Flowers vorhanden |
-| `InvoiceType` (Enum) | - | Rechnungstyp (Debit/Credit) | Flowers kennt keinen expliziten Typ |
-
-**Quelle:** `Barbuda.Core/src/Domain/Billing/` und `Barbuda.Core/src/Domain/Billing/Flowers/`
-
-#### Feldvergleich: Invoice vs FlowersInvoice
-
-Die Felder sind in der Reihenfolge aufgelistet, wie sie in der Legacy-Klasse `Invoice` definiert sind.
-
-| Legacy Invoice (Feld) | Typ (Legacy) | FlowersInvoice (Feld) | Typ (Flowers) | Bemerkung |
-|-----------------------|--------------|----------------------|---------------|-----------|
-| `_exportDate` | `DateTime?` | - | - | Nur Legacy: Exportdatum |
-| `_acquisitionDate` | `DateTime` | - | - | Nur Legacy: Erfassungsdatum |
-| `_createDate` | `DateTime` (readonly) | - | - | Nur Legacy: Erstellungsdatum |
-| `_creatorId` | `TypedObjectId<IResource>` | - | - | Nur Legacy: Ersteller-Referenz |
-| `_creditorId` | `ObjectId` | `_creditorNumber` | `string` | Unterschiedliche Typisierung |
-| - | - | `_creditorName` | `string` | Nur Flowers: Kreditorname |
-| `_currencyCode` | `string` | `_currencyCode` | `string` | Identisch |
-| `_exchangeRate` | `decimal` | - | - | Nur Legacy: Wechselkurs |
-| `_imagePath` | `string` | `_link` | `string` | Ähnlich: Pfad/Link zum Dokument |
-| `_invoiceDate` | `DateTime` | `_date` | `DateTime` | Äquivalent: Belegdatum |
-| `_invoiceNet` | `decimal` | - | - | Nur Legacy: Nettobetrag |
-| `_invoiceNumber` | `string` | `_number` | `string` | Äquivalent: Belegnummer |
-| `_invoicePositions` | `IList<InvoicePosition>` | - | - | Nur Legacy: Liste intern gehalten |
-| `_invoiceText` | `string` | - | - | Nur Legacy: Anmerkungstext |
-| `_invoiceTotal` | `decimal` | `_amount` | `float` | Äquivalent: Gesamtbetrag (unterschiedlicher Datentyp) |
-| `_invoiceType` | `InvoiceType` (Enum) | - | - | Nur Legacy: Rechnung/Gutschrift |
-| `_isCancellation` | `bool` | - | - | Nur Legacy: Stornokennzeichen |
-| `_isClosed` | `bool` | - | - | Nur Legacy: Abgeschlossen-Status |
-| `_isDeleted` | `bool` | - | - | Nur Legacy: Soft-Delete-Flag |
-| `_isScan` | `bool` | - | - | Nur Legacy: Scan-Kennzeichen |
-| `_predecessor` | `Invoice` | - | - | Nur Legacy: Vorgänger-Beleg |
-| `_referenceNumber` | `string` | - | - | Nur Legacy: Interne Belegnummer |
-| - | - | `_billingPeriod` | `string` | Nur Flowers: Abrechnungsperiode |
-| - | - | `_costUnit` | `string` | Nur Flowers: Kostenträger auf Kopfebene |
-
-**Quellen:**
-- Legacy: `Barbuda.Core/src/Domain/Billing/Invoice.cs`
-- Flowers: `Barbuda.Core/src/Domain/Billing/Flowers/FlowersInvoice.cs`
-
-**Wesentliche Unterschiede:**
-
-- **Workflow-Felder:** Die Legacy-API enthält umfangreiche Workflow-Felder (`_isClosed`, `_isDeleted`, `_isCancellation`, `_predecessor`), die im Flowers-Modell fehlen.
-  Flowers-Belege werden vermutlich extern verwaltet und in Barbuda nur zur Anzeige vorgehalten.
-- **Betragsdatentyp:** Legacy verwendet `decimal` für Beträge, Flowers verwendet `float`.
-- **Kreditor:** Legacy referenziert den Kreditor per `ObjectId`, Flowers speichert `_creditorNumber` und `_creditorName` als Strings.
-- **Kostenträger:** Im Flowers-Modell ist der Kostenträger (`_costUnit`) auf Kopfebene definiert, im Legacy-Modell wird dies auf Subpositions-Ebene zugeordnet.
-
-#### Feldvergleich: InvoicePosition vs FlowersInvoiceItem
-
-Die Felder sind in der Reihenfolge aufgelistet, wie sie in der Legacy-Klasse `InvoicePosition` definiert sind.
-
-| Legacy InvoicePosition (Feld) | Typ (Legacy) | FlowersInvoiceItem (Feld) | Typ (Flowers) | Bemerkung |
-|------------------------------|--------------|---------------------------|---------------|-----------|
-| `_invoice` | `Invoice` (readonly) | `_invoice` | `FlowersInvoice` | Äquivalent: Eltern-Beleg |
-| `_invoiceSubpositions` | `IList<InvoiceSubposition>` | - | - | Nur Legacy: Unterpositionen |
-| `_accountCreditId` | `ObjectId` | - | - | Nur Legacy: Habenkonto |
-| `_accountDebitId` | `ObjectId` | - | - | Nur Legacy: Sollkonto |
-| `_annotationText` | `string` | `_annotation` | `string` | Äquivalent: Anmerkung |
-| `_bookingText` | `string` | - | - | Nur Legacy: Buchungstext |
-| `_isVerified` | `bool` | - | - | Nur Legacy: Prüfungsstatus |
-| `_positionNumber` | `string` | `_number` | `int` | Äquivalent: Positionsnummer (unterschiedlicher Typ) |
-| `_tax` | `decimal` | `_tax` | `int` | Äquivalent: Steuer (unterschiedlicher Typ - decimal vs int) |
-| `_taxCode` | `int` | - | - | Nur Legacy: Steuercode |
-| `_total` | `decimal` | `_amount` | `float` | Äquivalent: Betrag (unterschiedlicher Typ) |
-| `_verifierResourceId` | `TypedObjectId<IResource>` | - | - | Nur Legacy: Prüfer-Referenz |
-| `_yEnd` | `int` | - | - | Nur Legacy: PDF-Markierung Ende |
-| `_yStart` | `int` | - | - | Nur Legacy: PDF-Markierung Start |
-| - | - | `_projectTaskId` | `TypedObjectId<IProjectTask>` | In Flowers auf Positionsebene, in Legacy auf Subpositionsebene |
-| - | - | `_thirdPartyCostItem` | `ThirdPartyCostItem` | Nur Flowers: Fremdkostenzuordnung |
-
-**Quellen:**
-- Legacy: `Barbuda.Core/src/Domain/Billing/InvoicePosition.cs`
-- Flowers: `Barbuda.Core/src/Domain/Billing/Flowers/FlowersInvoiceItem.cs`
-
-**Wesentliche Unterschiede:**
-
-- **Projektvorgang-Zuordnung:** In der Legacy-API wird der `ProjectTaskId` auf der `InvoiceSubposition` zugeordnet, bei Flowers direkt auf dem `FlowersInvoiceItem`.
-- **Konten:** Die Legacy-Position hat explizite Soll-/Haben-Konten (`_accountDebitId`, `_accountCreditId`), die im Flowers-Modell fehlen.
-- **Prüfworkflow:** Legacy hat Prüfer-Zuordnung (`_verifierResourceId`) und Prüfstatus (`_isVerified`), beides fehlt bei Flowers.
-- **PDF-Markierung:** Die Legacy-Position hat visuelle PDF-Koordinaten (`_yStart`, `_yEnd`), die bei Flowers fehlen.
-- **Fremdkosten:** Flowers hat eine dedizierte Fremdkostenzuordnung (`_thirdPartyCostItem`).
-
-#### InvoiceSubposition (nur Legacy)
-
-Die `InvoiceSubposition` existiert nur im Legacy-System und hat kein Äquivalent im Flowers-Modell.
-
-| Feld | Typ | Beschreibung |
-|------|-----|--------------|
-| `_invoicePosition` | `InvoicePosition` (readonly) | Eltern-Position |
-| `_costCenterId` | `ObjectId` | Kostenstelle |
-| `_costUnitId` | `ObjectId` | Kostenträger |
-| `_projectTaskId` | `TypedObjectId<IProjectTask>` | Projektvorgang |
-| `_subPositionNumber` | `int` | Unterpositionsnummer |
-| `_subTotal` | `decimal` | Teilbetrag |
-
-**Quelle:** `Barbuda.Core/src/Domain/Billing/InvoiceSubposition.cs`
-
-**Bedeutung im Vergleich:**
-
-Die Subposition ermöglicht im Legacy-System die Aufteilung einer Position auf mehrere Kostenträger/Kostenstellen/Projektvorgänge.
-Im Flowers-Modell wird die Zuordnung auf Positionsebene (`FlowersInvoiceItem._projectTaskId`) vorgenommen, eine weitere Aufteilung ist dort nicht vorgesehen.
-
-#### ThirdPartyCostItem (nur Flowers)
-
-Die `ThirdPartyCostItem` existiert nur im Flowers-System und hat kein Äquivalent im Legacy-Modell.
-
-| Feld | Typ | Beschreibung |
-|------|-----|--------------|
-| `_amount` | `float` | Betrag der Fremdkostenposition |
-| `_name` | `string` | Name/Bezeichnung |
-| `_projectTaskId` | `TypedObjectId<IProjectTask>` | Projektvorgang-Zuordnung |
-
-**Quelle:** `Barbuda.Core/src/Domain/Billing/Flowers/ThirdPartyCostItem.cs`
-
-**Bedeutung:**
-
-Die `ThirdPartyCostItem`-Klasse bildet Fremdkosten ab, die einem Projektvorgang zugeordnet werden.
-Eine `FlowersInvoiceItem` kann optional auf eine `ThirdPartyCostItem` verweisen.
-
-#### Zusammenfassung der strukturellen Unterschiede
-
-```
-Legacy Billing:                          Flowers:
-================                         ========
-
-Invoice (Kopf)                           FlowersInvoice (Kopf)
-├── InvoicePosition                      └── (keine eingebettete Liste)
-│   ├── InvoiceSubposition
-│   ├── InvoiceSubposition               FlowersInvoiceItem (separate Entität)
-│   └── ...                              ├── ProjectTaskId (direkt)
-└── InvoicePosition                      └── ThirdPartyCostItem (optional)
-    └── ...
-                                         ThirdPartyCostItem (separate Entität)
-```
-
-**Kernunterschiede:**
-
-1. **Hierarchie:** Legacy hat eine dreistufige Hierarchie (Invoice -> Position -> Subposition), Flowers hat eine zweistufige (FlowersInvoice -> FlowersInvoiceItem).
-
-2. **Workflow:** Legacy enthält umfangreiche Workflow-Informationen (Prüfung, Abschluss, Stornierung), Flowers ist primär eine Datenanzeige ohne eigenen Workflow.
-
-3. **Kostenstellenzuordnung:** Legacy trennt Kostenstelle und Kostenträger auf Subpositionsebene, Flowers hat den Kostenträger auf Kopfebene.
-
-4. **Datentypen:** Legacy verwendet durchgehend `decimal` für Beträge, Flowers verwendet `float`.
-
-5. **Fremdkosten:** Nur Flowers hat ein dediziertes Fremdkostenmodell (`ThirdPartyCostItem`).
-
-## 11. Datenquellen
+## 10. Datenquellen
 
 **Tabellenübersicht**
 
-| Entität | Sage-Tabelle | Barbuda-Tabelle | SessionFactory |
+| Entität | Sage-Tabelle | Buchungssyste-Tabelle |  |
 |---------|--------------|-----------------|----------------|
-| Creditor/Supplier | `KHKKontokorrent` | - | sageSessionFactory |
-| GeneralLedgerAccount | `KHKSachkonten` | - | sageSessionFactory |
-| CostCenter | `KHKKostenstellen` | - | sageSessionFactory |
-| CostUnit | `KHKKostenstellen` | - | sageSessionFactory |
-| TaxCode | `KHKSteuercodes` | - | sageSessionFactory |
-| Currency | `KHKWaehrungen` | - | sageSessionFactory |
-| Invoice | - | `tblInvoice` | barbudaSessionFactory |
-| InvoicePosition | - | `tblInvoicePosition` | barbudaSessionFactory |
-| InvoiceSubposition | - | `tblInvoiceSubposition` | barbudaSessionFactory |
+| Creditor/Supplier | `KHKKontokorrent` | - |  |
+| GeneralLedgerAccount | `KHKSachkonten` | - |  |
+| CostCenter | `KHKKostenstellen` | - |  |
+| CostUnit | `KHKKostenstellen` | - |  |
+| TaxCode | `KHKSteuercodes` | - |  |
+| Currency | `KHKWaehrungen` | - |  |
+| Invoice | - | `tblInvoice` |  |
+| InvoicePosition | - | `tblInvoicePosition` |  |
+| InvoiceSubposition | - | `tblInvoiceSubposition` |  |
 
-### 11.1 SQL Queries auf Barbuda Datenbanken
+### 11.1 SQL Queries auf Belegerfassungs-Datenbanken
 
-Die Belegerfassung verwendet NHibernate als ORM-Framework.
+Die Belegerfassung verwendet Hibernate als ORM-Framework.
 Die Queries werden als Criteria-API oder direkte Property-Zugriffe formuliert und zur Laufzeit in SQL übersetzt.
-Die Daten für die Auswahlfelder stammen aus der Sage-Datenbank (nicht aus der Barbuda-Datenbank).
+Die Daten für die Auswahlfelder stammen aus der Sage-Datenbank (nicht aus der Belegerfassungs-DB).
 
 
 
 #### 11.1.7 Belege/Rechnungen (Invoices)
 
-**Hinweis:** Die Invoice-Daten werden in der Barbuda-Datenbank gespeichert, nicht in Sage.
+**Hinweis:** Die Invoice-Daten werden in der Belegerfassungs-DB gespeichert, nicht in Sage.
 
 **API-Endpunkt:** `GET /api/Billing/Find/{closed}/{year?}/{month?}/{showOwn?}/{searchString?}`
 
-**Quellcode:** `Barbuda.Core/src/Persistence/Implementation/InvoiceDao.cs.Find(...)`
+**Quellcode:** `InvoiceDao.cs.Find(...)`
 
 **Parameter:**
 - `closed` (bool): Auch abgeschlossene Belege anzeigen
@@ -2566,7 +2017,7 @@ WHERE (inv.InvoiceNumber LIKE '%{searchString}%' OR inv.CreditorId IN ({creditor
 
 ### 11.2 SQL Queries auf Sage Datenbanken
 
-Die Barbuda-Anwendung greift über NHibernate auf die Sage-Datenbank zu.
+Die Belegerfassung-Anwendung greift die Sage-Datenbank zu.
 Es werden drei Sage-Connectors verwendet, die jeweils über eine eigene SessionFactory (`sageSessionFactory`) auf die Sage-Datenbank zugreifen.
 
 **Besonderheiten**
@@ -2596,7 +2047,7 @@ Bei Kostenträger-Suche wird das Projektnummer-Format transformiert:
 
 `SupplierDao.FindByNameOrAccountNumber(searchText)`
 
-**Quellcode:** `Barbuda.Connector.Sage.BusinessPartner/src/Persistence/Impl/AccountingWithSeperator.cs`
+**Quellcode:** `AccountingWithSeperator.cs`
 
 **Query-Logik:**
 ```csharp
@@ -2625,7 +2076,7 @@ WHERE Aktiv = -1
 
 `GeneralLedgerAccountDao.FindByNameOrAccountNumber(searchText)`
 
-**Quellcode:** `Barbuda.Connector.Sage.BusinessPartner/src/Persistence/Impl/AccountingDao.cs`
+**Quellcode:** `AccountingDao.cs`
 
 **Query-Logik:**
 ```csharp
@@ -2648,7 +2099,7 @@ WHERE Aktiv = -1
 
 **API-Endpunkt:** `GET /api/Billing/CostCenters/{searchStr}`
 
-**Quellcode:** `Barbuda.Connector.Sage.BusinessPartner/src/Persistence/Impl/CostCenterDao.FindCostCenters(searchStr)`
+**Quellcode:** `CostCenterDao.FindCostCenters(searchStr)`
 
 **Query-Logik:**
 ```csharp
@@ -2689,7 +2140,7 @@ Where("KstPreset = 'T' AND Gruppe IS NOT NULL AND Aktiv = -1");
 
 **API-Endpunkt:** `GET /api/Billing/CostUnits/{activeOnly}/{searchStr?}`
 
-**Quellcode:** `Barbuda.Connector.Sage.BusinessPartner/src/Persistence/Impl/CostUnitDao.FindCostUnits(activeOnly, searchStr)`
+**Quellcode:** `CostUnitDao.FindCostUnits(activeOnly, searchStr)`
 
 **Query-Logik:**
 ```csharp
